@@ -6,11 +6,8 @@ from django.conf import settings
 from django.conf.urls.static import static   
 from django.contrib.auth import views as auth_views
 from rest_framework import routers
-from apis.views import *
+from apis import urls as apis_urls
 
-router = routers.DefaultRouter()
-
-router.register(r"menuitems", MenuItemModelViewset, basename = "menuitem")
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -62,9 +59,10 @@ urlpatterns = [
 
 
     #  rest-framework urls
-    path('apis/', include(router.urls))
+    
+
+    path('apis/', include(apis_urls)),
+
 ]
-
-
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
