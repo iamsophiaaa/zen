@@ -171,4 +171,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
+     "DEFAULT_THROTTLE_RATES": {
+            "api_key": "3/1m",
+        },
 }

@@ -6,6 +6,7 @@ from .serializers import MenuItemModelSerializer, OrderCreateSerializer, OrderMo
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.db import IntegrityError, transaction
 from .permissions import HasValidAPIKey
+from .throttles import APIKeyRateThrottle
 
 # Create your views here.
 class MenuItemModelViewset(viewsets.ModelViewSet):
@@ -27,6 +28,7 @@ class OrderCreateAPIView(views.APIView):
 
 class TableReserveAPIView(views.APIView):
     permission_classes = [HasValidAPIKey]
+    throttle_classes = [APIKeyRateThrottle]
 
     def post(self, request):
         serializer = ReservationSerializer(data=request.data)
