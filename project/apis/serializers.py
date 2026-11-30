@@ -1,6 +1,10 @@
 from rest_framework import serializers
-from core.models import MenuItem, OrderItem, Order, Table
+from core.models import MenuItem, OrderItem, Order, Table, Reservation
 from django.db import transaction
+from datetime import datetime
+
+from django.utils import timezone
+
 
 class MenuItemModelSerializer(serializers.ModelSerializer):
     class Meta:
@@ -57,3 +61,49 @@ class OrderModelSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = "__all__"
+
+
+
+
+
+class ReservationSerializer(serializers.ModelSerializer):
+    table_name = serializers.CharField(source="table.name", read_only=True)
+
+    class Meta:
+        model = Reservation
+        fields = [
+            "id", "table", "table_name", "date", "time",
+            "guests"
+        ]
+        read_only_fields = ["id"]
+        extra_kwargs = {"guests": {"min_value": 1}}
+
+    def validate(self, attrs):
+        table = attrs["table"]
+        date = attrs["date"]
+        time = attrs["time"]
+        guests = attrs.get("guests", 1)
+
+        # No reservations in the past
+        reserved_at = timezone.make_aware(datetime.combine(date, time))
+        if reserved_at <= timezone.now():
+            raise serializers.ValidationError("Reservation must be in the future.")
+
+        # Capacity check (DRF doesn't call the model's clean())
+        if table.capacity and guests > table.capacity:
+            raise serializers.ValidationError(
+                {"guests": f"{table.name} seats at most {table.capacity} people."}
+            )
+
+        # Friendly double-booking check
+        is_taken = (
+            Reservation.objects.filter(table=table, date=date, time=time)
+            .exclude(status=Reservation.Status.CANCELLED)
+            .exists()
+        )
+        if is_taken:
+            raise serializers.ValidationError(
+                "This table is already reserved for that date and time."
+            )
+
+        return attrs
