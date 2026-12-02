@@ -88,17 +88,18 @@ def order(request):
         return JsonResponse({"order_id": new_order.id, "orders_count": len(order_ids),})
 
     # GET
-    table_id = request.session.get("table_id")
-    orders = Order.objects.filter(
-        id__in=request.session.get("order_ids", [])
-    ).order_by("-created_at")
-    return render(request, "core/order.html", {"table_id": table_id, "orders": orders})
+    else:
+        table_id = request.session.get("table_id")
+        tables = Table.objects.all() if table_id is None else Table.objects.none()
+        order_ids = request.session.get("order_ids", [])
+        orders = Order.objects.filter(id__in=order_ids).order_by("-created_at").prefetch_related("order_items", "order_items__menu_item").select_related("payment")
+        return render(request, "core/order.html", {"table_id": table_id, "orders": orders})
+
 def gallery(request):
     return render(request, "core/gallery.html")
 
 def contact(request):
     return render(request, "core/contact.html")
-
 
 def payment(request):
     if request.method == "POST":

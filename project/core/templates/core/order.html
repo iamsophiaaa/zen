@@ -46,7 +46,7 @@
         </div>
         <!-- Items -->
         <ul class="divide-y divide-gray-100 px-5">
-          {% for item in order.items.all %}
+          {% for item in order.order_items.all %}
           <li class="flex items-center justify-between gap-4 py-4">
             <div class="min-w-0">
               <p class="truncate text-sm font-semibold text-gray-900">{{ item.menu_item.name }}</p>

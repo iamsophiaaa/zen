@@ -34,9 +34,11 @@ INSTALLED_APPS = [
     'django_celery_beat',
     'rest_framework',
     'apis',
+    'debug_toolbar',
 ]
 
 MIDDLEWARE = [
+    "debug_toolbar.middleware.DebugToolbarMiddleware",
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware', 
@@ -175,3 +177,8 @@ REST_FRAMEWORK = {
             "api_key": "3/1m",
         },
 }
+INTERNAL_IPS = [
+    # ...
+    "127.0.0.1",
+    # ...
+]
