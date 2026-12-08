@@ -102,92 +102,106 @@ def contact(request):
     return render(request, "core/contact.html")
 
 def payment(request):
-    if request.method == "POST":
-        order_id = request.POST.get('order_id')
-       
+    if request.method != "POST":
+        return redirect("order")
 
-        try:
-            order = Order.objects.get(pk=order_id)
-        except Order.DoesNotExist:
-            messages.error(request, "Payment initiation failed")
-            return redirect('order')
-        use_points = request.POST.get('use-points')
-        if use_points:
-            wallet = request.user.wallet
-            paisa = LoyaltyPoints.calculate_paisa(wallet.loyalty_points)
-            wallet.loyalty_points = 0
-            wallet.save()
+    order_id = request.POST.get("order_id")
 
-        else:
-            paisa = 0
+    try:
+        order = Order.objects.get(pk=order_id)
+    except Order.DoesNotExist:
+        messages.error(request, "Payment initiation failed")
+        return redirect("order")
 
-        payment, created = Payment.objects.get_or_create(
-            order = order,
-            defaults = {
-                "amount": order.total * 100- paisa,
-                
-            }
-        )
-        url = "https://dev.khalti.com/api/v2/epayment/initiate/"
-        return_url = request.build_absolute_uri(reverse('payment_confirm'))
-        print(return_url)
-        payload = json.dumps({
-            "return_url": return_url,
-            "website_url": "https://example.com/",
-            "amount": str(payment.amount),
-            "purchase_order_id": str(payment.id),
-            "purchase_order_name": "test",
-            "customer_info": {
-            "name": "Ram Bahadur",
-            "email": "test@khalti.com",
-            "phone": "9800000001"
-            }
-        })
-        headers = {
-            'Authorization': f'key {settings.KHALTI_SECRET_KEY} ',
-            'Content-Type': 'application/json',
-        }
+    paisa = 0
+    use_points = request.POST.get("use-points")
+    if use_points and request.user.is_authenticated:
+        wallet, _ = Wallet.objects.get_or_create(user=request.user)
+        paisa = LoyaltyPoints.calculate_paisa(wallet.loyalty_points)
 
-        response = requests.request("POST", url, headers=headers, data=payload)
-        data = response.json()
-        payment.pidx = data.get('pidx')
+    amount = int(order.total * 100) - int(paisa)
+    if amount < 1000:  # Khalti minimum is Rs 10 = 1000 paisa
+        messages.error(request, "Amount must be at least Rs 10")
+        return redirect("order")
+
+    payment, created = Payment.objects.get_or_create(
+    order=order,
+    defaults={"amount": amount},
+    )
+    if not created and payment.status != Payment.STATUS.COMPLETE:
+        payment.amount = amount
         payment.save()
 
-        return redirect(data.get('payment_url'))
-       
-def payment_confirm(request):
-    print("payment done, lets confirm it")
-    url = "https://dev.khalti.com/api/v2/epayment/lookup/"
+    url = "https://dev.khalti.com/api/v2/epayment/initiate/"
+    return_url = request.build_absolute_uri(reverse("payment_confirm"))
     payload = json.dumps({
-        "pidx": request.GET.get('pidx')
-        
+        "return_url": return_url,
+        "website_url": "https://example.com/",
+        "amount": int(payment.amount),
+        "purchase_order_id": str(payment.id),
+        "purchase_order_name": "test",
+        "customer_info": {
+            "name": "Ram Bahadur",
+            "email": "test@khalti.com",
+            "phone": "9800000001",
+        },
     })
     headers = {
-        'Authorization': f'key {settings.KHALTI_SECRET_KEY} ',
-        'Content-Type': 'application/json',
+        "Authorization": f"key {settings.KHALTI_SECRET_KEY}",
+        "Content-Type": "application/json",
     }
-    response = requests.request("POST", url, headers=headers, data=payload)
-    data = response.json()
-    amount = data.get('total_amount')
-    status = data.get('status')
-    pidx  = data.get('pidx')
-    
-    try: 
-        payment = Payment.objects.get(pidx = pidx )
-    except Payment.DoesNotExist:
-        messages.error(request, "Payment reference doesn't exist. Please contact administrator" )
 
-    else:
-        if status == "Completed"  and amount == payment.amount:
-            payment.status = Payment.STATUS.COMPLETE
-            payment.save()
-            messages.success(request, "Payment successful for order")
+    response = requests.post(url, headers=headers, data=payload, timeout=15)
+    data = response.json()
+    print(response.status_code, data)  # remove once it works
+
+    if "payment_url" not in data:
+        messages.error(request, "Payment initiation failed")
+        return redirect("order")
+
+    # Only deduct points after Khalti accepted the request
+    if use_points and request.user.is_authenticated and paisa:
+        wallet.loyalty_points = 0
+        wallet.save()
+
+    payment.pidx = data.get("pidx")
+    payment.save()
+
+    return redirect(data["payment_url"])
+
+
+def payment_confirm(request):
+    url = "https://dev.khalti.com/api/v2/epayment/lookup/"
+    payload = json.dumps({"pidx": request.GET.get("pidx")})
+    headers = {
+        "Authorization": f"key {settings.KHALTI_SECRET_KEY}",
+        "Content-Type": "application/json",
+    }
+    response = requests.post(url, headers=headers, data=payload, timeout=15)
+    data = response.json()
+
+    amount = data.get("total_amount")
+    status = data.get("status")
+    pidx = data.get("pidx")
+
+    try:
+        payment = Payment.objects.get(pidx=pidx)
+    except Payment.DoesNotExist:
+        messages.error(request, "Payment reference doesn't exist. Please contact administrator")
+        return redirect("order")
+
+    if status == "Completed" and amount == int(payment.amount):
+        payment.status = Payment.STATUS.COMPLETE
+        payment.save()
+        messages.success(request, "Payment successful for order")
+
+        if request.user.is_authenticated:
             points = LoyaltyPoints.calculate(payment)
-            wallet , created = Wallet.objects.get_or_create(
-                user = request.user,
-                )
+            wallet, _ = Wallet.objects.get_or_create(user=request.user)
             wallet.loyalty_points += points
             wallet.save()
             messages.success(request, f"{points} loyalty points added to wallet")
-            return redirect('order')
-        
+    else:
+        messages.error(request, "Payment was not completed")
+
+    return redirect("order")

@@ -15,7 +15,7 @@ class Migration(migrations.Migration):
             name='Order',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('total', models.DecimalField()),
+                ('total', models.DecimalField(decimal_places=2, max_digits=10)),
                 ('status', models.CharField(choices=[('p', 'Preparing'), ('s', 'Served')], default='p', max_length=1)),
                 ('table', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='core.table')),
             ],
